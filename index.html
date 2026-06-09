@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>華容道 - 橫刀立馬</title>
+    <style>
+        body {
+            font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+            background-color: #f4e8d3;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+            user-select: none;
+        }
+        h1 {
+            margin-top: 0;
+            color: #5c3a21;
+        }
+        .info-panel {
+            margin-bottom: 15px;
+            font-size: 18px;
+            font-weight: bold;
+        }
+        button {
+            background-color: #5c3a21;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-left: 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            transition: 0.2s;
+        }
+        button:hover {
+            background-color: #7b4f2d;
+        }
+        button:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+        }
+        
+        /* 遊戲棋盤設計 */
+        #game-container {
+            display: inline-block;
+            position: relative;
+            padding: 10px;
+            background-color: #8b4513; /* 棋盤外框 */
+            border-radius: 10px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+        }
+        #board {
+            position: relative;
+            width: 320px; /* 4格 x 80px */
+            height: 400px; /* 5格 x 80px */
+            background-color: #deb887;
+            touch-action: none; /* 防止手機滑動頁面 */
+            overflow: hidden;
+        }
+        /* 出口標示 */
+        #exit {
+            position: absolute;
+            bottom: -10px;
+            left: 80px; /* x=1 的位置 */
+            width: 160px; /* 寬2格 */
+            height: 10px;
+            background-color: #deb887;
+            z-index: 1;
+        }
+
+        /* 棋子基本樣式 */
+        .piece {
+            position: absolute;
+            box-sizing: border-box;
+            border: 2px solid #5c3a21;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: inset 0 0 15px rgba(255,255,255,0.4), 2px 2px 5px rgba(0,0,0,0.3);
+            transition: top 0.15s ease-out, left 0.15s ease-out; /* 移動動畫 */
+            z-index: 2;
+        }
+        
+        /* 不同角色顏色 */
+        .cao-cao {
+            background-color: #d9534f;
+            color: white;
+            font-size: 32px;
+        }
+        .general {
+            background-color: #f0ad4e;
+            color: #5c3a21;
+        }
+        .soldier {
+            background-color: #5cb85c;
+            color: white;
+            border-radius: 50%; /* 小兵用圓形 */
+            border-width: 4px;
+            transform: scale(0.9);
+        }
+        
+        /* 勝利畫面 */
+        #win-message {
+            display: none;
+            margin-top: 20px;
+            color: #d9534f;
+            font-size: 24px;
+            font-weight: bold;
+            animation: pop 0.5s ease-out;
+        }
+        @keyframes pop {
+            0% { transform: scale(0.5); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>華容道</h1>
+    <div class="info-panel">
+        <span>步數：<span id="move-count">0</span></span>
+        <button onclick="resetGame()">重新開始</button>
+    </div>
+
+    <div id="game-container">
+        <div id="board">
+            </div>
+        <div id="exit"></div>
+    </div>
+
+    <div id="win-message">🎉 曹操成功逃脫！恭喜過關！ 🎉</div>
+
+    <script>
+        const CELL_SIZE = 80; // 每個格子的大小(px)
+        const BOARD_COLS = 4;
+        const BOARD_ROWS = 5;
+        let moveCount = 0;
+        let isGameWon = false;
+
+        // 經典佈局：橫刀立馬
+        const initialLayout = [
+            { id: 'cao', name: '曹操', type: 'cao-cao', w: 2, h: 2, x: 1, y: 0 },
+            { id: 'zhao', name: '趙雲', type: 'general', w: 1, h: 2, x: 0, y: 0 },
+            { id: 'huang', name: '黃忠', type: 'general', w: 1, h: 2, x: 3, y: 0 },
+            { id: 'ma', name: '馬超', type: 'general', w: 1, h: 2, x: 0, y: 2 },
+            { id: 'guan', name: '關羽', type: 'general', w: 2, h: 1, x: 1, y: 2 },
+            { id: 'zhang', name: '張飛', type: 'general', w: 1, h: 2, x: 3, y: 2 },
+            { id: 's1', name: '卒', type: 'soldier', w: 1, h: 1, x: 0, y: 4 },
+            { id: 's2', name: '卒', type: 'soldier', w: 1, h: 1, x: 1, y: 3 },
+            { id: 's3', name: '卒', type: 'soldier', w: 1, h: 1, x: 2, y: 3 },
+            { id: 's4', name: '卒', type: 'soldier', w: 1, h: 1, x: 3, y: 4 }
+        ];
+
+        let pieces = [];
+
+        // 初始化遊戲
+        function initGame() {
+            pieces = JSON.parse(JSON.stringify(initialLayout)); // 深拷貝
+            moveCount = 0;
+            isGameWon = false;
+            document.getElementById('move-count').innerText = moveCount;
+            document.getElementById('win-message').style.display = 'none';
+            renderBoard();
+        }
+
+        // 渲染棋盤
+        function renderBoard() {
+            const board = document.getElementById('board');
+            board.innerHTML = ''; // 清空
+
+            pieces.forEach((piece, index) => {
+                const el = document.createElement('div');
+                el.className = `piece ${piece.type}`;
+                el.innerText = piece.name;
+                el.style.width = (piece.w * CELL_SIZE) + 'px';
+                el.style.height = (piece.h * CELL_SIZE) + 'px';
+                
+                // 設定位置
+                updateElementPosition(el, piece);
+
+                // 綁定事件
+                setupInteraction(el, piece);
+
+                board.appendChild(el);
+            });
+        }
+
+        // 更新 DOM 元素位置
+        function updateElementPosition(el, piece) {
+            el.style.left = (piece.x * CELL_SIZE) + 'px';
+            el.style.top = (piece.y * CELL_SIZE) + 'px';
+        }
+
+        // 取得目前的二維陣列網格狀態 (用來做碰撞檢測)
+        function getGridMap() {
+            let grid = Array(BOARD_ROWS).fill().map(() => Array(BOARD_COLS).fill(null));
+            pieces.forEach(p => {
+                for (let r = 0; r < p.h; r++) {
+                    for (let c = 0; c < p.w; c++) {
+                        grid[p.y + r][p.x + c] = p.id;
+                    }
+                }
+            });
+            return grid;
+        }
+
+        // 檢查是否可以移動
+        function canMove(piece, dx, dy) {
+            const newX = piece.x + dx;
+            const newY = piece.y + dy;
+
+            // 邊界檢查
+            if (newX < 0 || newY < 0 || newX + piece.w > BOARD_COLS || newY + piece.h > BOARD_ROWS) {
+                return false;
+            }
+
+            const grid = getGridMap();
+
+            // 碰撞檢查
+            for (let r = 0; r < piece.h; r++) {
+                for (let c = 0; c < piece.w; c++) {
+                    const checkId = grid[newY + r][newX + c];
+                    // 如果該位置有棋子，且不是自己，代表被擋住了
+                    if (checkId !== null && checkId !== piece.id) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        // 執行移動
+        function movePiece(piece, dx, dy, el) {
+            if (isGameWon) return;
+
+            piece.x += dx;
+            piece.y += dy;
+            
+            updateElementPosition(el, piece);
+            
+            moveCount++;
+            document.getElementById('move-count').innerText = moveCount;
+
+            checkWin();
+        }
+
+        // 檢查勝利條件 (曹操走到正下方出口: x=1, y=3)
+        function checkWin() {
+            const cao = pieces.find(p => p.id === 'cao');
+            if (cao.x === 1 && cao.y === 3) {
+                isGameWon = true;
+                setTimeout(() => {
+                    document.getElementById('win-message').style.display = 'block';
+                }, 200);
+            }
+        }
+
+        // 設定互動事件 (支援滑鼠與觸控)
+        function setupInteraction(el, piece) {
+            let startX, startY;
+            
+            // Pointer 事件統一處理了滑鼠與觸控
+            el.addEventListener('pointerdown', (e) => {
+                if (isGameWon) return;
+                startX = e.clientX;
+                startY = e.clientY;
+                el.setPointerCapture(e.pointerId);
+            });
+
+            el.addEventListener('pointerup', (e) => {
+                if (isGameWon) return;
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+
+                // 判斷是滑動還是點擊 (允許一定程度的誤差)
+                if (Math.abs(dx) > 20 || Math.abs(dy) > 20) {
+                    // 滑動判定
+                    if (Math.abs(dx) > Math.abs(dy)) {
+                        // 水平滑動
+                        if (dx > 0 && canMove(piece, 1, 0)) movePiece(piece, 1, 0, el);
+                        else if (dx < 0 && canMove(piece, -1, 0)) movePiece(piece, -1, 0, el);
+                    } else {
+                        // 垂直滑動
+                        if (dy > 0 && canMove(piece, 0, 1)) movePiece(piece, 0, 1, el);
+                        else if (dy < 0 && canMove(piece, 0, -1)) movePiece(piece, 0, -1, el);
+                    }
+                } else {
+                    // 點擊判定：自動尋找可移動的方向
+                    const directions = [
+                        [0, 1],   // 下
+                        [0, -1],  // 上
+                        [1, 0],   // 右
+                        [-1, 0]   // 左
+                    ];
+                    
+                    for (let dir of directions) {
+                        if (canMove(piece, dir[0], dir[1])) {
+                            movePiece(piece, dir[0], dir[1], el);
+                            break; // 點擊一次只移動一步
+                        }
+                    }
+                }
+                
+                el.releasePointerCapture(e.pointerId);
+            });
+        }
+
+        // 重新開始
+        function resetGame() {
+            initGame();
+        }
+
+        // 網頁載入後啟動
+        window.onload = initGame;
+    </script>
+</body>
+</html>
